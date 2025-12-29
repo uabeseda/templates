@@ -1,0 +1,101 @@
+# =====================================
+# Mobile App Makefile Configuration
+# =====================================
+# This file contains project-specific configuration for the Makefile template
+# Copy this file to .makerc and fill in your app details
+#
+# Usage:
+#   cp .makerc.example .makerc
+#   # Edit .makerc with your project values
+#   make help
+
+# =====================================
+# App Information
+# =====================================
+# App name shown in Makefile help text
+APP_NAME="Your Mobile App"
+
+# Short app name (kebab-case, used for file naming if needed)
+APP_NAME_SHORT="mobile-app"
+
+# =====================================
+# Build Variables
+# =====================================
+# These variables are passed to Flutter as --dart-define flags
+# You can use either .env files OR these BUILD_VARS (or both!)
+#
+# Format: "KEY1=value1 KEY2=value2 KEY3=value3"
+# Each key=value pair will become: --dart-define=KEY=value
+#
+# Examples:
+#   BUILD_VARS_DEV="API_URL=https://dev.api.example.com API_KEY=dev_key_123"
+#   BUILD_VARS_PROD="API_URL=https://api.example.com API_KEY=prod_key_456"
+
+# Development/TestFlight build variables
+BUILD_VARS_DEV="BACKEND_URL=your_dev_backend_url API_KEY=your_dev_api_key"
+
+# Production/App Store build variables
+BUILD_VARS_PROD="BACKEND_URL=your_prod_backend_url API_KEY=your_prod_api_key"
+
+# =====================================
+# Priority: .env files vs BUILD_VARS
+# =====================================
+# If .env file exists, it takes precedence over BUILD_VARS
+# If .env doesn't exist, BUILD_VARS are used
+# This allows for flexible configuration:
+#   - Use .env for local development (gitignored secrets)
+#   - Use BUILD_VARS for simple config or CI/CD
+#   - Use both (env file variables + BUILD_VARS combined)
+
+# =====================================
+# Secrets Path Configuration
+# =====================================
+# Path to secrets directory (relative to Makefile location)
+# This directory should contain:
+#   - iOS: AuthKey_*.p8 file for App Store Connect
+#   - Android: google-play-service-account*.json files
+SECRETS_PATH="../../../secrets"
+
+# =====================================
+# iOS Configuration
+# =====================================
+# These variables reference keys in your .env file
+# The .env file should contain the actual values
+
+# App Store Connect API Key ID variable name
+# Default: APP_STORE_CONNECT_API_KEY_ID
+IOS_API_KEY_VAR="APP_STORE_CONNECT_API_KEY_ID"
+
+# App Store Connect Issuer ID variable name
+# Default: APP_STORE_CONNECT_ISSUER_ID
+IOS_ISSUER_VAR="APP_STORE_CONNECT_ISSUER_ID"
+
+# =====================================
+# Android Configuration
+# =====================================
+# Google Play service account JSON file names (in SECRETS_PATH)
+
+# Development/Internal Testing service account
+GOOGLE_PLAY_SERVICE_ACCOUNT_DEV="google-play-service-account.json"
+
+# Production service account
+GOOGLE_PLAY_SERVICE_ACCOUNT_PROD="google-play-service-account-prod.json"
+
+# =====================================
+# Optional Features
+# =====================================
+# Enable/disable automated uploads (requires proper credentials setup)
+
+# Enable iOS TestFlight upload (requires App Store Connect API key)
+ENABLE_TESTFLIGHT_UPLOAD=true
+
+# Enable Android Play Console upload (requires service account)
+ENABLE_PLAYSTORE_UPLOAD=true
+
+# =====================================
+# Notes
+# =====================================
+# - This file (.makerc) should be gitignored if it contains sensitive defaults
+# - Keep .makerc.example in git as a template for other developers
+# - All paths are relative to the Makefile location
+# - See README.md for detailed setup instructions

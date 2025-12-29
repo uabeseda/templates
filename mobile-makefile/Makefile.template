@@ -1,0 +1,500 @@
+# =====================================
+# Universal Flutter Mobile App Makefile
+# =====================================
+# Load project configuration from .makerc
+-include .makerc
+
+# Default values if .makerc doesn't exist
+APP_NAME ?= Mobile App
+BUILD_VARS_DEV ?=
+BUILD_VARS_PROD ?=
+SECRETS_PATH ?= ../../../secrets
+IOS_API_KEY_VAR ?= APP_STORE_CONNECT_API_KEY_ID
+IOS_ISSUER_VAR ?= APP_STORE_CONNECT_ISSUER_ID
+GOOGLE_PLAY_SERVICE_ACCOUNT_DEV ?= google-play-service-account.json
+GOOGLE_PLAY_SERVICE_ACCOUNT_PROD ?= google-play-service-account-prod.json
+ENABLE_TESTFLIGHT_UPLOAD ?= true
+ENABLE_PLAYSTORE_UPLOAD ?= true
+
+.PHONY: help bump-build bump-patch bump-minor bump-major build-ios build-ios-clean build-android-bundle build-android-apk build-android-clean upload-testflight upload-playstore release release-patch release-minor release-ios release-ios-patch release-ios-minor release-android upload-playstore-prod release-android-prod build-ios-prod build-android-bundle-prod build-android-apk-prod upload-testflight-prod release-ios-prod release-prod run-device clean dart-defines
+
+# Default target
+help:
+	@echo "📱 $(APP_NAME) - Build Commands"
+	@echo ""
+	@echo "Version Management:"
+	@echo "  make bump-build      - Increment build number (e.g., 0.0.1+2 → 0.0.1+3)"
+	@echo "  make bump-patch      - Increment patch version (e.g., 0.0.1+2 → 0.0.2+1)"
+	@echo "  make bump-minor      - Increment minor version (e.g., 0.0.1+2 → 0.1.0+1)"
+	@echo "  make bump-major      - Increment major version (e.g., 0.0.1+2 → 1.0.0+1)"
+	@echo ""
+	@echo "iOS Build Commands:"
+	@echo "  make build-ios       - Bump build number + build IPA"
+	@echo "  make build-ios-clean - Clean + bump build + build IPA"
+	@echo "  make run-device      - Run app on connected iPhone"
+	@echo ""
+	@echo "Android Build Commands:"
+	@echo "  make build-android-bundle - Bump build + build AAB for Google Play"
+	@echo "  make build-android-apk    - Bump build + build APK for testing"
+	@echo "  make build-android-clean  - Clean + bump build + build AAB"
+	@echo ""
+	@echo "Cross-Platform Releases:"
+	@echo "  make release         - Build + upload to BOTH iOS and Android"
+	@echo "  make release-patch   - Patch version + build + upload both platforms"
+	@echo "  make release-minor   - Minor version + build + upload both platforms"
+	@echo "  make release-ios     - Build + upload to iOS TestFlight only"
+	@echo "  make release-android - Build + upload to Android Play Console only"
+	@echo ""
+	@echo "iOS TestFlight:"
+	@echo "  make upload-testflight - Upload IPA to TestFlight"
+	@echo "  make build-ios         - Build IPA only"
+	@echo "  make release-ios-patch - Patch version + iOS only"
+	@echo "  make release-ios-minor - Minor version + iOS only"
+	@echo ""
+	@echo "Android Play Console:"
+	@echo "  make upload-playstore      - Upload AAB to Play Console Internal Testing"
+	@echo "  make build-android-bundle  - Build AAB only"
+	@echo ""
+	@echo "Production Releases (uses .env.production):"
+	@echo "  make release-prod              - Build + upload BOTH platforms (production)"
+	@echo "  make release-ios-prod          - Build + upload iOS only (production)"
+	@echo "  make release-android-prod      - Build + upload Android only (production)"
+	@echo "  make build-ios-prod            - Build IPA with production credentials"
+	@echo "  make build-android-bundle-prod - Build AAB with production credentials"
+	@echo "  make build-android-apk-prod    - Build APK with production credentials"
+	@echo ""
+	@echo "General Commands:"
+	@echo "  make clean           - Clean Flutter build cache"
+	@echo ""
+	@echo "Examples:"
+	@echo "  make release                # Deploy to both TestFlight and Play Console"
+	@echo "  make release-ios            # Deploy to TestFlight only"
+	@echo "  make release-android        # Deploy to Play Console only"
+	@echo "  make release-prod           # Production deploy to both platforms"
+	@echo ""
+	@echo "Configuration:"
+	@echo "  App Name: $(APP_NAME)"
+	@echo "  Secrets Path: $(SECRETS_PATH)"
+	@echo "  TestFlight Upload: $(ENABLE_TESTFLIGHT_UPLOAD)"
+	@echo "  Play Store Upload: $(ENABLE_PLAYSTORE_UPLOAD)"
+	@echo ""
+
+# ============================================================================
+# Internal Helper: Generate --dart-define flags
+# ============================================================================
+# This target reads either .env files OR BUILD_VARS and generates flutter flags
+# Priority: .env file > BUILD_VARS
+# Usage: $(MAKE) -s dart-defines ENV=dev|prod
+dart-defines:
+ifeq ($(ENV),prod)
+	@if [ -f .env.production ]; then \
+		while IFS='=' read -r key value || [ -n "$$key" ]; do \
+			[ -z "$$key" ] && continue; \
+			[ "$${key#\#}" != "$$key" ] && continue; \
+			key=$$(echo "$$key" | xargs); \
+			value=$$(echo "$$value" | xargs); \
+			[ -z "$$key" ] && continue; \
+			echo -n "--dart-define=$$key=\"$$value\" "; \
+		done < .env.production; \
+	elif [ -n "$(BUILD_VARS_PROD)" ]; then \
+		echo "$(BUILD_VARS_PROD)" | tr ' ' '\n' | while read -r pair; do \
+			[ -z "$$pair" ] && continue; \
+			echo -n "--dart-define=$$pair "; \
+		done; \
+	fi
+else
+	@if [ -f .env ]; then \
+		while IFS='=' read -r key value || [ -n "$$key" ]; do \
+			[ -z "$$key" ] && continue; \
+			[ "$${key#\#}" != "$$key" ] && continue; \
+			key=$$(echo "$$key" | xargs); \
+			value=$$(echo "$$value" | xargs); \
+			[ -z "$$key" ] && continue; \
+			echo -n "--dart-define=$$key=\"$$value\" "; \
+		done < .env; \
+	elif [ -n "$(BUILD_VARS_DEV)" ]; then \
+		echo "$(BUILD_VARS_DEV)" | tr ' ' '\n' | while read -r pair; do \
+			[ -z "$$pair" ] && continue; \
+			echo -n "--dart-define=$$pair "; \
+		done; \
+	fi
+endif
+
+# ============================================================================
+# Version Management
+# ============================================================================
+
+# Increment build number only
+bump-build:
+	@echo "🔢 Incrementing build number..."
+	@./scripts/bump_build.sh
+
+# Increment patch version (0.0.1 → 0.0.2)
+bump-patch:
+	@echo "📦 Incrementing patch version..."
+	@./scripts/bump_version.sh patch
+
+# Increment minor version (0.1.0 → 0.2.0)
+bump-minor:
+	@echo "📦 Incrementing minor version..."
+	@./scripts/bump_version.sh minor
+
+# Increment major version (1.0.0 → 2.0.0)
+bump-major:
+	@echo "📦 Incrementing major version..."
+	@./scripts/bump_version.sh major
+
+# ============================================================================
+# iOS Build Commands
+# ============================================================================
+
+# Build IPA for App Store (with auto-increment build number)
+build-ios: bump-build
+	@echo "🚀 Building iOS IPA for App Store..."
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=dev) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		echo "⚠️  No environment variables found (.env missing and BUILD_VARS_DEV empty)"; \
+		echo "   Continuing without --dart-define flags..."; \
+		flutter build ipa --release; \
+	else \
+		flutter build ipa --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ Build complete!"
+	@echo "📦 IPA location: build/ios/ipa/*.ipa"
+	@echo "📤 Upload via: make upload-testflight"
+
+# Clean build + build IPA
+build-ios-clean: clean bump-build
+	@echo "🚀 Building iOS IPA (with clean)..."
+	@flutter pub get
+	@cd ios && pod install
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=dev) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build ipa --release; \
+	else \
+		flutter build ipa --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ Build complete!"
+	@echo "📦 IPA location: build/ios/ipa/*.ipa"
+
+# Run on connected iPhone
+run-device:
+	@echo "📱 Running on iPhone..."
+	@flutter run
+
+# Clean build cache
+clean:
+	@echo "🧹 Cleaning build cache..."
+	@flutter clean
+
+# ============================================================================
+# Android Build Commands
+# ============================================================================
+
+# Build AAB (Android App Bundle) for Google Play (with auto-increment build number)
+build-android-bundle: bump-build
+	@echo "🤖 Building Android AAB for Google Play..."
+	@if [ ! -f android/key.properties ]; then \
+		echo "⚠️  WARNING: android/key.properties not found!"; \
+		echo "⚠️  Build will use debug signing (NOT suitable for Play Store)"; \
+		echo ""; \
+		echo "📋 Setup instructions:"; \
+		echo "  1. Create keystore: see android/key.properties.example"; \
+		echo "  2. Copy template: cp android/key.properties.example android/key.properties"; \
+		echo "  3. Edit android/key.properties with your keystore credentials"; \
+		echo "  4. See README.md for detailed instructions"; \
+		echo ""; \
+		read -p "Continue anyway? (y/N) " -n 1 -r; \
+		echo ""; \
+		if [[ ! $$REPLY =~ ^[Yy]$$ ]]; then \
+			echo "❌ Build cancelled"; \
+			exit 1; \
+		fi; \
+	fi
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=dev) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build appbundle --release; \
+	else \
+		flutter build appbundle --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ Build complete!"
+	@echo "📦 AAB location: build/app/outputs/bundle/release/app-release.aab"
+	@echo "📤 Upload via: make upload-playstore"
+
+# Build APK for testing/sideloading (with auto-increment build number)
+build-android-apk: bump-build
+	@echo "🤖 Building Android APK for testing..."
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=dev) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build apk --release; \
+	else \
+		flutter build apk --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ Build complete!"
+	@echo "📦 APK location: build/app/outputs/apk/release/app-release.apk"
+	@echo "📱 Install with: adb install build/app/outputs/apk/release/app-release.apk"
+
+# Clean build + build AAB
+build-android-clean: clean bump-build
+	@echo "🤖 Building Android AAB (with clean)..."
+	@flutter pub get
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=dev) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build appbundle --release; \
+	else \
+		flutter build appbundle --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ Build complete!"
+	@echo "📦 AAB location: build/app/outputs/bundle/release/app-release.aab"
+
+# ============================================================================
+# iOS Upload & Release
+# ============================================================================
+
+# Upload IPA to TestFlight
+upload-testflight:
+ifeq ($(ENABLE_TESTFLIGHT_UPLOAD),true)
+	@echo "📤 Uploading IPA to TestFlight..."
+	@if [ ! -f .env ]; then \
+		echo "❌ Error: .env file not found!"; \
+		echo "   Copy .env.example to .env and fill in your API credentials"; \
+		exit 1; \
+	fi
+	@. ./.env && \
+	API_KEY_FILE=$(SECRETS_PATH)/AuthKey_$${$(IOS_API_KEY_VAR)}.p8 && \
+	if [ ! -f "$$API_KEY_FILE" ]; then \
+		echo "❌ Error: API key file not found: $$API_KEY_FILE"; \
+		echo ""; \
+		echo "📋 Setup instructions:"; \
+		echo "  1. Make sure the .p8 file exists in $(SECRETS_PATH)/ directory"; \
+		echo "  2. File should be: $(SECRETS_PATH)/AuthKey_$${$(IOS_API_KEY_VAR)}.p8"; \
+		echo "  3. See README.md for setup instructions"; \
+		exit 1; \
+	fi && \
+	xcrun altool --upload-app --type ios \
+		--file build/ios/ipa/*.ipa \
+		--apiKey "$${$(IOS_API_KEY_VAR)}" \
+		--apiIssuer "$${$(IOS_ISSUER_VAR)}"
+	@echo ""
+	@echo "✅ Upload complete! Check App Store Connect for processing status."
+else
+	@echo "⚠️  TestFlight upload disabled in .makerc (ENABLE_TESTFLIGHT_UPLOAD=false)"
+	@echo "   Enable it or upload manually via Xcode Organizer"
+endif
+
+# Complete iOS release: build + upload (auto-increment build number)
+release-ios: build-ios upload-testflight
+	@echo ""
+	@echo "🎉 iOS release complete!"
+	@echo "📱 Check TestFlight for the new build"
+
+# iOS release with patch version bump
+release-ios-patch: bump-patch build-ios upload-testflight
+	@echo ""
+	@echo "🎉 iOS patch release complete!"
+
+# iOS release with minor version bump
+release-ios-minor: bump-minor build-ios upload-testflight
+	@echo ""
+	@echo "🎉 iOS minor release complete!"
+
+# ============================================================================
+# Android Upload & Release
+# ============================================================================
+
+# Upload AAB to Google Play Internal Testing
+upload-playstore:
+ifeq ($(ENABLE_PLAYSTORE_UPLOAD),true)
+	@echo "📤 Uploading AAB to Google Play Internal Testing..."
+	@SECRETS_PATH=$(SECRETS_PATH) \
+		GOOGLE_PLAY_SERVICE_ACCOUNT=$(GOOGLE_PLAY_SERVICE_ACCOUNT_DEV) \
+		./scripts/upload_to_playstore.sh dev
+else
+	@echo "⚠️  Play Store upload disabled in .makerc (ENABLE_PLAYSTORE_UPLOAD=false)"
+	@echo "   Enable it or upload manually via Google Play Console"
+endif
+
+# Complete Android release: build + upload (auto-increment build number)
+release-android: build-android-bundle upload-playstore
+	@echo ""
+	@echo "🎉 Android release complete!"
+	@echo "📱 Check Google Play Console → Internal Testing for the new build"
+
+# ============================================================================
+# Production Builds (use .env.production)
+# ============================================================================
+
+# Build IPA for App Store with production credentials
+build-ios-prod: bump-build
+	@echo "🚀 Building iOS IPA for PRODUCTION (App Store)..."
+	@if [ ! -f .env.production ]; then \
+		echo "❌ Error: .env.production file not found!"; \
+		echo "   Copy .env.production.example to .env.production"; \
+		echo "   Fill in your PRODUCTION credentials"; \
+		echo ""; \
+		echo "⚠️  WARNING: Do NOT use .env for production releases!"; \
+		exit 1; \
+	fi
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=prod) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		echo "⚠️  No production environment variables found"; \
+		flutter build ipa --release; \
+	else \
+		flutter build ipa --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ PRODUCTION build complete!"
+	@echo "📦 IPA location: build/ios/ipa/*.ipa"
+	@echo "⚠️  This build uses PRODUCTION credentials"
+
+# Build AAB for Google Play with production credentials
+build-android-bundle-prod: bump-build
+	@echo "🤖 Building Android AAB for PRODUCTION (Play Store)..."
+	@if [ ! -f .env.production ]; then \
+		echo "❌ Error: .env.production file not found!"; \
+		echo "   Copy .env.production.example to .env.production"; \
+		exit 1; \
+	fi
+	@if [ ! -f android/key.properties ]; then \
+		echo "⚠️  WARNING: android/key.properties not found!"; \
+		echo "⚠️  Build will use debug signing (NOT suitable for Play Store)"; \
+		exit 1; \
+	fi
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=prod) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build appbundle --release; \
+	else \
+		flutter build appbundle --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ PRODUCTION build complete!"
+	@echo "📦 AAB location: build/app/outputs/bundle/release/app-release.aab"
+	@echo "⚠️  This build uses PRODUCTION credentials"
+
+# Build APK with production credentials (for final testing)
+build-android-apk-prod: bump-build
+	@echo "🤖 Building Android APK for PRODUCTION testing..."
+	@if [ ! -f .env.production ]; then \
+		echo "❌ Error: .env.production file not found!"; \
+		exit 1; \
+	fi
+	@DART_DEFINES=$$($(MAKE) -s dart-defines ENV=prod) && \
+	if [ -z "$$DART_DEFINES" ]; then \
+		flutter build apk --release; \
+	else \
+		flutter build apk --release $$DART_DEFINES; \
+	fi
+	@echo ""
+	@echo "✅ PRODUCTION APK complete!"
+	@echo "📦 APK location: build/app/outputs/apk/release/app-release.apk"
+
+# Upload production IPA to TestFlight
+upload-testflight-prod:
+ifeq ($(ENABLE_TESTFLIGHT_UPLOAD),true)
+	@echo "📤 Uploading PRODUCTION IPA to TestFlight..."
+	@if [ ! -f .env.production ]; then \
+		echo "❌ Error: .env.production file not found!"; \
+		exit 1; \
+	fi
+	@. ./.env.production && \
+	API_KEY_FILE=$(SECRETS_PATH)/AuthKey_$${$(IOS_API_KEY_VAR)}.p8 && \
+	if [ ! -f "$$API_KEY_FILE" ]; then \
+		echo "❌ Error: API key file not found: $$API_KEY_FILE"; \
+		exit 1; \
+	fi && \
+	xcrun altool --upload-app --type ios \
+		--file build/ios/ipa/*.ipa \
+		--apiKey "$${$(IOS_API_KEY_VAR)}" \
+		--apiIssuer "$${$(IOS_ISSUER_VAR)}"
+	@echo ""
+	@echo "✅ Upload complete!"
+	@echo "⚠️  This is a PRODUCTION build - select it for App Store release"
+else
+	@echo "⚠️  TestFlight upload disabled in .makerc"
+endif
+
+# Upload production AAB to Google Play
+upload-playstore-prod:
+ifeq ($(ENABLE_PLAYSTORE_UPLOAD),true)
+	@echo "📤 Uploading PRODUCTION AAB to Google Play..."
+	@SECRETS_PATH=$(SECRETS_PATH) \
+		GOOGLE_PLAY_SERVICE_ACCOUNT=$(GOOGLE_PLAY_SERVICE_ACCOUNT_PROD) \
+		./scripts/upload_to_playstore.sh prod
+	@echo ""
+	@echo "⚠️  This is a PRODUCTION build"
+else
+	@echo "⚠️  Play Store upload disabled in .makerc"
+endif
+
+# Complete iOS production release
+release-ios-prod: build-ios-prod upload-testflight-prod
+	@echo ""
+	@echo "🎉 iOS PRODUCTION release complete!"
+	@echo "📱 Check TestFlight → Submit for App Review when ready"
+
+# Complete Android production release
+release-android-prod: build-android-bundle-prod upload-playstore-prod
+	@echo ""
+	@echo "🎉 Android PRODUCTION release complete!"
+	@echo "📱 Check Play Console → Promote to Production when ready"
+
+# ============================================================================
+# Unified Cross-Platform Release Commands
+# ============================================================================
+
+# Release to both platforms simultaneously
+release: bump-build
+	@echo "🚀 Building and uploading to both iOS and Android..."
+	@echo ""
+	@$(MAKE) build-ios
+	@$(MAKE) upload-testflight
+	@echo ""
+	@$(MAKE) build-android-bundle
+	@$(MAKE) upload-playstore
+	@echo ""
+	@echo "🎉 Cross-platform release complete!"
+	@echo "📱 iOS: Check TestFlight"
+	@echo "🤖 Android: Check Google Play Console → Internal Testing"
+
+# Patch version release for both platforms
+release-patch: bump-patch
+	@echo "🚀 Building PATCH version for both platforms..."
+	@echo ""
+	@$(MAKE) build-ios
+	@$(MAKE) upload-testflight
+	@echo ""
+	@$(MAKE) build-android-bundle
+	@$(MAKE) upload-playstore
+	@echo ""
+	@echo "🎉 Cross-platform patch release complete!"
+
+# Minor version release for both platforms
+release-minor: bump-minor
+	@echo "🚀 Building MINOR version for both platforms..."
+	@echo ""
+	@$(MAKE) build-ios
+	@$(MAKE) upload-testflight
+	@echo ""
+	@$(MAKE) build-android-bundle
+	@$(MAKE) upload-playstore
+	@echo ""
+	@echo "🎉 Cross-platform minor release complete!"
+
+# Production release to both platforms
+release-prod: bump-build
+	@echo "🚀 Building PRODUCTION for both platforms..."
+	@echo ""
+	@$(MAKE) build-ios-prod
+	@$(MAKE) upload-testflight-prod
+	@echo ""
+	@$(MAKE) build-android-bundle-prod
+	@$(MAKE) upload-playstore-prod
+	@echo ""
+	@echo "🎉 PRODUCTION cross-platform release complete!"
+	@echo "📱 iOS: TestFlight → Submit for Review"
+	@echo "🤖 Android: Play Console → Promote to Production"

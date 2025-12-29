@@ -1,0 +1,179 @@
+# =====================================
+# Mobile Makefile Template .gitignore
+# =====================================
+# Copy this file to your Flutter project root to ensure sensitive files are not committed
+# This file should be committed to version control as a reference
+
+# =====================================
+# Environment Files (CRITICAL - NEVER COMMIT)
+# =====================================
+# These files contain sensitive credentials and API keys
+.env
+.env.production
+.env.staging
+.env.*
+!.env.example
+!.env.production.example
+
+# Configuration file (if it contains sensitive defaults)
+# You may want to commit .makerc if it only has non-sensitive project settings
+.makerc
+!.makerc.example
+
+# =====================================
+# Secrets & Credentials (CRITICAL - NEVER COMMIT)
+# =====================================
+# API keys, service accounts, certificates
+secrets/
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+*.keystore
+*-key.json
+*service-account*.json
+google-services.json
+GoogleService-Info.plist
+
+# Android signing configuration
+android/key.properties
+android/app/upload-keystore.jks
+android/app/debug.keystore
+
+# iOS provisioning and certificates
+ios/*.mobileprovision
+ios/*.p12
+ios/*.cer
+ios/*.certSigningRequest
+
+# =====================================
+# Build Artifacts
+# =====================================
+# Flutter build outputs
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# iOS build artifacts
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Pods/
+ios/.symlinks/
+ios/**/DerivedData/
+ios/**/*.pbxuser
+ios/**/*.mode1v3
+ios/**/*.mode2v3
+ios/**/*.perspectivev3
+ios/**/*sync/
+ios/**/.sconsign.dblite
+ios/**/.tags*
+ios/**/.vagrant/
+ios/**/DerivedData/
+ios/**/Icon?
+ios/**/Pods/
+ios/**/.symlinks/
+ios/**/profile
+ios/**/xcuserdata
+ios/**/.generated/
+ios/Flutter/App.framework
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Generated.xcconfig
+ios/Flutter/app.flx
+ios/Flutter/app.zip
+ios/Flutter/flutter_assets/
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+
+# Android build artifacts
+android/.gradle
+android/gradle
+android/local.properties
+android/captures/
+android/.externalNativeBuild
+android/.cxx/
+android/app/debug
+android/app/profile
+android/app/release
+android/app/*.jks
+
+# =====================================
+# Platform-Specific
+# =====================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+.Trash-*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# =====================================
+# IDE & Editor Files
+# =====================================
+# IntelliJ / Android Studio
+.idea/
+*.iml
+*.iws
+.idea_modules/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# Xcode
+*.xcworkspace
+!default.xcworkspace
+xcuserdata/
+*.moved-aside
+*.xccheckout
+*.xcscmblueprint
+
+# =====================================
+# Logs & Temporary Files
+# =====================================
+*.log
+*.swp
+*.swo
+*~
+.tmp/
+tmp/
+
+# =====================================
+# Version Control
+# =====================================
+# Git
+.git/
+.gitattributes
+
+# =====================================
+# IMPORTANT NOTES
+# =====================================
+# Files that SHOULD be committed:
+#   - Makefile
+#   - .makerc.example (template)
+#   - .env.example (template)
+#   - .env.production.example (template)
+#   - scripts/*.sh (all scripts)
+#   - README.md
+#   - .gitignore (this file)
+#
+# Files that should NEVER be committed:
+#   - .env (actual credentials)
+#   - .env.production (actual credentials)
+#   - secrets/ directory
+#   - android/key.properties
+#   - Any *.p8, *.jks, *-key.json files
